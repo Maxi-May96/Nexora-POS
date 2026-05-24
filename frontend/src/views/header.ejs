@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="es" class="h-full bg-slate-950 text-slate-100">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><%= typeof title !== 'undefined' ? title : 'Nexora POS' %></title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Outfit', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef8ff',
+                            100: '#d8eeff',
+                            200: '#b9e0ff',
+                            300: '#89ceff',
+                            400: '#52b3ff',
+                            500: '#2a93ff',
+                            600: '#0d71f3',
+                            700: '#0c5cd7',
+                            800: '#114cae',
+                            900: '#14428a',
+                            950: '#112954',
+                        },
+                        darkBg: '#090d16',
+                        glassBg: 'rgba(15, 23, 42, 0.65)',
+                        glassBorder: 'rgba(255, 255, 255, 0.08)'
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Alpine.js CDN -->
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: #050811;
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(13, 113, 243, 0.12) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(17, 76, 174, 0.12) 0px, transparent 50%);
+            background-attachment: fixed;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.3);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(42, 147, 255, 0.3);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(42, 147, 255, 0.5);
+        }
+    </style>
+</head>
+<body class="h-full flex" x-data="{ sidebarOpen: true, notifications: [], showNotifDropdown: false }">
+
+    <!-- Sidebar -->
+    <aside :class="sidebarOpen ? 'w-64' : 'w-20'" class="hidden md:flex flex-col bg-slate-900/40 backdrop-blur-md border-r border-glassBorder transition-all duration-300 ease-in-out shrink-0">
+        <div class="h-16 flex items-center justify-between px-6 border-b border-glassBorder">
+            <div class="flex items-center gap-3 overflow-hidden">
+                <div class="h-10 w-10 rounded-xl bg-gradient-to-tr from-brand-600 to-indigo-500 flex items-center justify-center text-white font-extrabold text-xl shadow-lg shadow-brand-500/20">
+                    N
+                </div>
+                <div x-show="sidebarOpen" x-transition class="font-bold text-lg tracking-wide bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent">
+                    Nexora<span class="text-brand-500 font-extrabold">POS</span>
+                </div>
+            </div>
+            <button @click="sidebarOpen = !sidebarOpen" class="text-slate-400 hover:text-white transition">
+                <i class="fa-solid" :class="sidebarOpen ? 'fa-angle-left' : 'fa-bars'"></i>
+            </button>
+        </div>
+
+        <nav class="flex-1 px-4 py-6 space-y-2 overflow-y-auto">
+            <a href="/dashboard" class="flex items-center gap-4 px-4 py-3 rounded-xl transition duration-150 <%= page === 'dashboard' ? 'bg-brand-600/20 text-brand-400 border border-brand-500/20 font-medium' : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200' %>">
+                <i class="fa-solid fa-chart-pie text-lg w-6"></i>
+                <span x-show="sidebarOpen">Dashboard</span>
+            </a>
+            <a href="/pos" class="flex items-center gap-4 px-4 py-3 rounded-xl transition duration-150 <%= page === 'pos' ? 'bg-brand-600/20 text-brand-400 border border-brand-500/20 font-medium' : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200' %>">
+                <i class="fa-solid fa-cash-register text-lg w-6"></i>
+                <span x-show="sidebarOpen">Punto de Venta</span>
+            </a>
+            <a href="/inventario" class="flex items-center gap-4 px-4 py-3 rounded-xl transition duration-150 <%= page === 'inventario' ? 'bg-brand-600/20 text-brand-400 border border-brand-500/20 font-medium' : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200' %>">
+                <i class="fa-solid fa-boxes-stacked text-lg w-6"></i>
+                <span x-show="sidebarOpen">Inventario</span>
+            </a>
+            <a href="/caja" class="flex items-center gap-4 px-4 py-3 rounded-xl transition duration-150 <%= page === 'caja' ? 'bg-brand-600/20 text-brand-400 border border-brand-500/20 font-medium' : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200' %>">
+                <i class="fa-solid fa-wallet text-lg w-6"></i>
+                <span x-show="sidebarOpen">Caja Diaria</span>
+            </a>
+        </nav>
+
+        <div class="p-4 border-t border-glassBorder">
+            <div class="flex items-center gap-3 p-2 rounded-xl bg-slate-800/30 overflow-hidden">
+                <div class="h-10 w-10 rounded-full bg-slate-700 flex items-center justify-center text-slate-200 font-bold shrink-0">
+                    <%= user.nombre.charAt(0) %>
+                </div>
+                <div x-show="sidebarOpen" class="min-w-0">
+                    <p class="text-sm font-semibold text-slate-200 truncate"><%= user.nombre %></p>
+                    <p class="text-xs text-slate-400 truncate"><%= user.rol %></p>
+                </div>
+            </div>
+            <a href="/logout" class="flex items-center gap-4 px-4 py-3 mt-4 text-rose-400 hover:bg-rose-500/10 rounded-xl transition duration-150">
+                <i class="fa-solid fa-right-from-bracket text-lg w-6"></i>
+                <span x-show="sidebarOpen">Cerrar Sesión</span>
+            </a>
+        </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+        
+        <!-- Top Navbar -->
+        <header class="h-16 flex items-center justify-between px-6 bg-slate-900/20 backdrop-blur-md border-b border-glassBorder shrink-0">
+            <div class="flex items-center gap-4">
+                <button @click="sidebarOpen = !sidebarOpen" class="md:hidden text-slate-400 hover:text-white transition">
+                    <i class="fa-solid fa-bars text-xl"></i>
+                </button>
+                <h1 class="text-xl font-bold tracking-tight text-white hidden sm:block">
+                    <%= typeof title !== 'undefined' ? title.split('|')[0].trim() : 'Sistema' %>
+                </h1>
+            </div>
+
+            <div class="flex items-center gap-4">
+                <!-- Sockets status badge -->
+                <div id="ws-badge" class="flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 text-amber-500 border border-amber-500/20 text-xs font-semibold">
+                    <span class="h-2 w-2 rounded-full bg-amber-500 animate-pulse"></span> Conectando...
+                </div>
+
+                <!-- Notifications Dropdown -->
+                <div class="relative">
+                    <button @click="showNotifDropdown = !showNotifDropdown" class="h-10 w-10 rounded-xl bg-slate-800/50 hover:bg-slate-800 border border-glassBorder flex items-center justify-center text-slate-300 hover:text-white transition relative">
+                        <i class="fa-regular fa-bell text-lg"></i>
+                        <span x-show="notifications.length > 0" class="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-brand-500"></span>
+                    </button>
+
+                    <!-- Dropdown Panel -->
+                    <div x-show="showNotifDropdown" @click.away="showNotifDropdown = false" x-transition class="absolute right-0 mt-2 w-80 bg-slate-900/95 backdrop-blur-xl border border-glassBorder rounded-2xl shadow-2xl p-4 z-50">
+                        <div class="flex justify-between items-center mb-3">
+                            <h3 class="font-bold text-sm text-white">Notificaciones en tiempo real</h3>
+                            <button @click="notifications = []" class="text-xs text-brand-400 hover:text-brand-300">Limpiar</button>
+                        </div>
+                        <div class="space-y-2 max-h-60 overflow-y-auto">
+                            <template x-if="notifications.length === 0">
+                                <p class="text-slate-400 text-xs text-center py-4">Sin notificaciones nuevas</p>
+                            </template>
+                            <template x-for="n in notifications" :key="n.id">
+                                <div class="p-3 rounded-xl border border-glassBorder" :class="n.type === 'STOCK_ALERT' ? 'bg-rose-500/10 border-rose-500/20 text-rose-200' : 'bg-brand-500/10 border-brand-500/20 text-brand-200'">
+                                    <div class="flex justify-between font-bold text-xs mb-1">
+                                        <span x-text="n.title"></span>
+                                        <span x-text="n.time" class="text-[10px] opacity-75"></span>
+                                    </div>
+                                    <p class="text-xs text-slate-300" x-text="n.body"></p>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Info sucursal -->
+                <div class="px-4 py-1.5 rounded-xl bg-slate-800/40 border border-glassBorder text-xs text-slate-300 hidden md:block">
+                    <i class="fa-solid fa-store mr-2 text-brand-400"></i> Nexora Fit Gym
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content (will be closed in footer) -->
+        <main class="flex-1 overflow-y-auto p-6 md:p-8">
+            <% if (typeof error !== 'undefined' && error) { %>
+                <div class="mb-6 p-4 bg-rose-500/15 border border-rose-500/30 text-rose-200 rounded-2xl flex items-center gap-3">
+                    <i class="fa-solid fa-circle-exclamation text-xl"></i>
+                    <p class="text-sm font-medium"><%= error %></p>
+                </div>
+            <% } %>

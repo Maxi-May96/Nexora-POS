@@ -1,0 +1,272 @@
+<%- include('header') %>
+
+<!-- Dashboard container -->
+<div class="space-y-8" x-data="{ metrics: <%= JSON.stringify(metrics) %> }" @update-dashboard.window="
+    fetch('/api/v1/dashboard/metrics', { headers: { 'Authorization': 'Bearer ' + '<%= token %>' } })
+        .then(r => r.json())
+        .then(d => { metrics = d; updateCharts(d); })
+">
+    
+    <!-- Hero Header / Welcome -->
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+            <h2 class="text-3xl font-extrabold tracking-tight text-white">¡Hola, <%= user.nombre %>!</h2>
+            <p class="text-slate-400 text-sm mt-1">Este es el estado actual de tu comercio en la sucursal activa.</p>
+        </div>
+        <div class="flex items-center gap-3">
+            <a href="/pos" class="px-5 py-3 bg-brand-600 hover:bg-brand-500 text-white font-semibold rounded-2xl flex items-center gap-2 shadow-lg shadow-brand-500/20 transition transform hover:-translate-y-0.5 active:translate-y-0">
+                <i class="fa-solid fa-cart-plus"></i> Nueva Venta (F1)
+            </a>
+        </div>
+    </div>
+
+    <!-- Metrics Grid -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        
+        <!-- Ventas del Día -->
+        <div class="bg-slate-900/40 backdrop-blur-md border border-white/5 p-6 rounded-3xl shadow-xl flex items-center justify-between">
+            <div>
+                <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Ventas del Día</p>
+                <h3 class="text-2xl font-bold text-white mt-2" x-text="'$' + parseFloat(metrics.ventas_hoy).toLocaleString('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2})"></h3>
+                <span class="inline-flex items-center text-[10px] font-semibold text-emerald-400 mt-1 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+                    <i class="fa-solid fa-arrow-up mr-1"></i> Hoy
+                </span>
+            </div>
+            <div class="h-14 w-14 rounded-2xl bg-brand-500/10 border border-brand-500/20 flex items-center justify-center text-brand-400 text-xl shadow-inner">
+                <i class="fa-solid fa-cash-register"></i>
+            </div>
+        </div>
+
+        <!-- Ventas del Mes -->
+        <div class="bg-slate-900/40 backdrop-blur-md border border-white/5 p-6 rounded-3xl shadow-xl flex items-center justify-between">
+            <div>
+                <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Ventas del Mes</p>
+                <h3 class="text-2xl font-bold text-white mt-2" x-text="'$' + parseFloat(metrics.ventas_mes).toLocaleString('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2})"></h3>
+                <span class="inline-flex items-center text-[10px] font-semibold text-emerald-400 mt-1 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+                    <i class="fa-solid fa-arrow-up mr-1"></i> Mensual
+                </span>
+            </div>
+            <div class="h-14 w-14 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 text-xl shadow-inner">
+                <i class="fa-solid fa-chart-line"></i>
+            </div>
+        </div>
+
+        <!-- Ganancia Neta -->
+        <div class="bg-slate-900/40 backdrop-blur-md border border-white/5 p-6 rounded-3xl shadow-xl flex items-center justify-between">
+            <div>
+                <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Ganancia Neta</p>
+                <h3 class="text-2xl font-bold text-white mt-2" x-text="'$' + parseFloat(metrics.ganancia_neta).toLocaleString('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2})"></h3>
+                <span class="inline-flex items-center text-[10px] font-semibold text-emerald-400 mt-1 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+                    <i class="fa-solid fa-heart mr-1"></i> Rentabilidad
+                </span>
+            </div>
+            <div class="h-14 w-14 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 text-xl shadow-inner">
+                <i class="fa-solid fa-scale-balanced"></i>
+            </div>
+        </div>
+
+        <!-- Ticket Promedio -->
+        <div class="bg-slate-900/40 backdrop-blur-md border border-white/5 p-6 rounded-3xl shadow-xl flex items-center justify-between">
+            <div>
+                <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Ticket Promedio</p>
+                <h3 class="text-2xl font-bold text-white mt-2" x-text="'$' + parseFloat(metrics.ticket_promedio).toLocaleString('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2})"></h3>
+                <span class="inline-flex items-center text-[10px] font-semibold text-slate-400 mt-1 bg-slate-500/10 px-2 py-0.5 rounded-full" x-text="metrics.total_ventas_cantidad + ' ventas'">
+                </span>
+            </div>
+            <div class="h-14 w-14 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 text-xl shadow-inner">
+                <i class="fa-solid fa-receipt"></i>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Charts Section -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        <!-- Ventas del Mes Grafico -->
+        <div class="bg-slate-900/40 backdrop-blur-md border border-white/5 p-6 rounded-3xl shadow-xl lg:col-span-2">
+            <h3 class="font-bold text-sm text-slate-300 uppercase tracking-wider mb-6">Historial de Ventas</h3>
+            <div class="h-80">
+                <canvas id="salesChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Métodos de Pago Grafico -->
+        <div class="bg-slate-900/40 backdrop-blur-md border border-white/5 p-6 rounded-3xl shadow-xl">
+            <h3 class="font-bold text-sm text-slate-300 uppercase tracking-wider mb-6">Métodos de Pago</h3>
+            <div class="h-80 flex items-center justify-center">
+                <canvas id="paymentChart"></canvas>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Bottom Lists Section -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        
+        <!-- Últimas Ventas -->
+        <div class="bg-slate-900/40 backdrop-blur-md border border-white/5 p-6 rounded-3xl shadow-xl">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="font-bold text-sm text-slate-300 uppercase tracking-wider">Últimas Ventas</h3>
+                <i class="fa-solid fa-history text-slate-500"></i>
+            </div>
+            <div class="space-y-4">
+                <template x-if="metrics.ultimas_ventas.length === 0">
+                    <p class="text-xs text-slate-400 py-6 text-center">No se registran ventas este mes</p>
+                </template>
+                <template x-for="v in metrics.ultimas_ventas" :key="v.id">
+                    <div class="flex items-center justify-between p-3.5 bg-slate-950/40 border border-white/5 rounded-2xl">
+                        <div class="flex items-center gap-3">
+                            <div class="h-10 w-10 rounded-xl bg-brand-500/10 flex items-center justify-center text-brand-400 text-sm">
+                                <i class="fa-solid fa-receipt"></i>
+                            </div>
+                            <div>
+                                <p class="text-xs font-semibold text-white" x-text="'Venta #' + v.id"></p>
+                                <p class="text-[10px] text-slate-400" x-text="new Date(v.fecha).toLocaleString()"></p>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-xs font-bold text-emerald-400" x-text="'$' + parseFloat(v.total).toFixed(2)"></p>
+                            <span class="inline-flex text-[9px] font-semibold text-slate-400 bg-slate-800/40 px-2 py-0.5 rounded-md" x-text="v.metodo_pago"></span>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <!-- Productos Bajo en Stock -->
+        <div class="bg-slate-900/40 backdrop-blur-md border border-white/5 p-6 rounded-3xl shadow-xl">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="font-bold text-sm text-slate-300 uppercase tracking-wider">Stock Crítico</h3>
+                <a href="/inventario" class="text-xs text-brand-400 hover:underline">Ver todo</a>
+            </div>
+            <div class="space-y-4">
+                <template x-if="metrics.productos_bajo_stock.length === 0">
+                    <p class="text-xs text-slate-400 py-6 text-center">Todo el stock está en niveles saludables</p>
+                </template>
+                <template x-for="p in metrics.productos_bajo_stock" :key="p.id">
+                    <div class="flex items-center justify-between p-3.5 bg-rose-500/5 border border-rose-500/10 rounded-2xl">
+                        <div class="flex items-center gap-3">
+                            <div class="h-10 w-10 rounded-xl bg-rose-500/10 flex items-center justify-center text-rose-400 text-sm">
+                                <i class="fa-solid fa-triangle-exclamation"></i>
+                            </div>
+                            <div>
+                                <p class="text-xs font-semibold text-white" x-text="p.nombre"></p>
+                                <p class="text-[10px] text-rose-300" x-text="'Mínimo sugerido: ' + p.stock_minimo + ' u.'"></p>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <span class="inline-flex items-center text-xs font-bold text-rose-400 bg-rose-500/10 border border-rose-500/20 px-3 py-1 rounded-xl" x-text="p.stock + ' u.'"></span>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+    </div>
+
+</div>
+
+<!-- Script de Inicialización de Chart.js -->
+<script>
+    let salesChart, paymentChart;
+
+    function initCharts(metrics) {
+        const salesCtx = document.getElementById('salesChart').getContext('2d');
+        const paymentCtx = document.getElementById('paymentChart').getContext('2d');
+
+        // Configuración gradiente
+        const salesGradient = salesCtx.createLinearGradient(0, 0, 0, 300);
+        salesGradient.addColorStop(0, 'rgba(13, 113, 243, 0.4)');
+        salesGradient.addColorStop(1, 'rgba(13, 113, 243, 0.0)');
+
+        // Grafico Ventas
+        salesChart = new Chart(salesCtx, {
+            type: 'line',
+            data: {
+                labels: ['Semana 1', 'Semana 2', 'Semana 3', 'Semana 4'],
+                datasets: [{
+                    label: 'Ventas Semanales ($)',
+                    data: [
+                        metrics.ventas_mes * 0.15,
+                        metrics.ventas_mes * 0.25,
+                        metrics.ventas_mes * 0.20,
+                        metrics.ventas_mes * 0.40
+                    ],
+                    backgroundColor: salesGradient,
+                    borderColor: '#2a93ff',
+                    borderWidth: 3,
+                    fill: true,
+                    tension: 0.4,
+                    pointBackgroundColor: '#2a93ff',
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false }
+                },
+                scales: {
+                    x: { grid: { color: 'rgba(255, 255, 255, 0.05)' }, ticks: { color: '#94a3b8' } },
+                    y: { grid: { color: 'rgba(255, 255, 255, 0.05)' }, ticks: { color: '#94a3b8' } }
+                }
+            }
+        });
+
+        // Grafico Métodos de pago
+        const paymentLabels = metrics.metodos_pago_populares.map(m => m.metodo);
+        const paymentData = metrics.metodos_pago_populares.map(m => m.cantidad);
+
+        paymentChart = new Chart(paymentCtx, {
+            type: 'doughnut',
+            data: {
+                labels: paymentLabels.length ? paymentLabels : ['Sin Ventas'],
+                datasets: [{
+                    data: paymentData.length ? paymentData : [1],
+                    backgroundColor: ['#2a93ff', '#6366f1', '#10b981', '#f59e0b', '#ec4899', '#64748b'],
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: { color: '#94a3b8', font: { family: 'Outfit' }, boxWidth: 12 }
+                    }
+                },
+                cutout: '75%'
+            }
+        });
+    }
+
+    function updateCharts(metrics) {
+        if (salesChart) {
+            salesChart.data.datasets[0].data = [
+                metrics.ventas_mes * 0.15,
+                metrics.ventas_mes * 0.25,
+                metrics.ventas_mes * 0.20,
+                metrics.ventas_mes * 0.40
+            ];
+            salesChart.update();
+        }
+
+        if (paymentChart) {
+            const paymentLabels = metrics.metodos_pago_populares.map(m => m.metodo);
+            const paymentData = metrics.metodos_pago_populares.map(m => m.cantidad);
+            paymentChart.data.labels = paymentLabels.length ? paymentLabels : ['Sin Ventas'];
+            paymentChart.data.datasets[0].data = paymentData.length ? paymentData : [1];
+            paymentChart.update();
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const bodyEl = document.body;
+        const alpineData = Alpine.$data(bodyEl);
+        initCharts(alpineData.metrics);
+    });
+</script>
+
+<%- include('footer') %>

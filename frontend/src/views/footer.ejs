@@ -1,0 +1,88 @@
+        </main>
+    </div>
+
+    <!-- WebSockets Client Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const badge = document.getElementById('ws-badge');
+            
+            // Conectar al WebSocket del backend
+            const wsUrl = `ws://${window.location.hostname}:8000/ws`;
+            let ws;
+
+            function connectWS() {
+                ws = new WebSocket(wsUrl);
+
+                ws.onopen = () => {
+                    badge.innerHTML = '<span class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span> Sincronizado';
+                    badge.className = 'flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 text-xs font-semibold';
+                };
+
+                ws.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        console.log('Mensaje recibido:', data);
+
+                        // Obtener el scope de Alpine.js en el body
+                        const bodyEl = document.body;
+                        const alpineData = Alpine.$data(bodyEl);
+                        
+                        const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                        
+                        if (data.type === 'NEW_SALE') {
+                            alpineData.notifications.unshift({
+                                id: Date.now(),
+                                type: 'SALE',
+                                title: 'Nueva Venta',
+                                body: `El cajero ${data.vendedor} vendió por un total de $${data.total.toFixed(2)}.`,
+                                time: timeStr
+                            });
+                            
+                            // Evento personalizado para actualizar la vista activa si corresponde
+                            window.dispatchEvent(new CustomEvent('update-dashboard'));
+                        } else if (data.type === 'STOCK_ALERT') {
+                            alpineData.notifications.unshift({
+                                id: Date.now(),
+                                type: 'STOCK_ALERT',
+                                title: '¡Alerta de Stock!',
+                                body: `El producto "${data.nombre}" ha llegado a su stock mínimo (${data.stock_actual} unidades restantes).`,
+                                time: timeStr
+                            });
+                            
+                            // Sonar alerta sutil
+                            try {
+                                const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                                const oscillator = audioCtx.createOscillator();
+                                const gainNode = audioCtx.createGain();
+                                oscillator.connect(gainNode);
+                                gainNode.connect(audioCtx.destination);
+                                oscillator.type = 'sine';
+                                oscillator.frequency.setValueAtTime(800, audioCtx.currentTime);
+                                gainNode.gain.setValueAtTime(0.05, audioCtx.currentTime);
+                                oscillator.start();
+                                oscillator.stop(audioCtx.currentTime + 0.15);
+                            } catch (e) {}
+                        }
+                    } catch (e) {
+                        console.error('Error procesando socket:', e);
+                    }
+                };
+
+                ws.onclose = () => {
+                    badge.innerHTML = '<span class="h-2 w-2 rounded-full bg-rose-500 animate-pulse"></span> Desconectado';
+                    badge.className = 'flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/10 text-rose-500 border border-rose-500/20 text-xs font-semibold';
+                    // Reintentar en 5 segundos
+                    setTimeout(connectWS, 5000);
+                };
+
+                ws.onerror = (err) => {
+                    console.error('Error en WebSocket:', err);
+                    ws.close();
+                };
+            }
+
+            connectWS();
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,333 @@
+<%- include('header') %>
+
+<div class="space-y-8" x-data="{
+    caja: <%= JSON.stringify(cajaActiva) %>,
+    historial: <%= JSON.stringify(historial) %>,
+    
+    // Formularios/Modales
+    showOpenBox: false,
+    showAddMovement: false,
+    showCloseBox: false,
+    
+    aperturaMonto: 0,
+    cierreMonto: 0,
+    
+    movementType: 'Ingreso',
+    movementAmount: 0,
+    movementDescription: '',
+
+    async abrirCaja() {
+        try {
+            const response = await fetch('/api/v1/cajas/abrir', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + '<%= token %>'
+                },
+                body: JSON.stringify({ monto_apertura: parseFloat(this.aperturaMonto) })
+            });
+            if (!response.ok) {
+                const err = await response.json();
+                alert(err.detail || 'Error al abrir caja.');
+                return;
+            }
+            window.location.reload();
+        } catch(e) {
+            console.error(e);
+        }
+    },
+
+    async guardarMovimiento() {
+        try {
+            const response = await fetch('/api/v1/cajas/movimiento', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + '<%= token %>'
+                },
+                body: JSON.stringify({
+                    caja_id: this.caja.id,
+                    tipo: this.movementType,
+                    monto: parseFloat(this.movementAmount),
+                    descripcion: this.movementDescription
+                })
+            });
+            if (!response.ok) {
+                const err = await response.json();
+                alert(err.detail || 'Error al registrar movimiento.');
+                return;
+            }
+            window.location.reload();
+        } catch(e) {
+            console.error(e);
+        }
+    },
+
+    async cerrarCaja() {
+        try {
+            const response = await fetch('/api/v1/cajas/cerrar', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + '<%= token %>'
+                },
+                body: JSON.stringify({ monto_cierre: parseFloat(this.cierreMonto) })
+            });
+            if (!response.ok) {
+                const err = await response.json();
+                alert(err.detail || 'Error al cerrar caja.');
+                return;
+            }
+            window.location.reload();
+        } catch(e) {
+            console.error(e);
+        }
+    },
+
+    calcularMontoEsperado() {
+        if (!this.caja) return 0;
+        let total = this.caja.monto_apertura;
+        this.caja.movimientos.forEach(m => {
+            if (m.tipo === 'Ingreso') total += m.monto;
+            else total -= m.monto;
+        });
+        return total;
+    }
+}">
+
+    <!-- Title Row -->
+    <div>
+        <h2 class="text-3xl font-extrabold text-white tracking-tight">Control de Caja Diaria</h2>
+        <p class="text-slate-400 text-sm mt-1">Supervisa arqueos de efectivo, ingresos, retiros y conciliaciones de ventas.</p>
+    </div>
+
+    <!-- Active Box Panel -->
+    <template x-if="!caja">
+        <!-- Sin Caja Activa -->
+        <div class="bg-slate-900/40 backdrop-blur-md border border-white/5 p-8 rounded-3xl shadow-xl text-center max-w-lg mx-auto space-y-6">
+            <div class="h-20 w-20 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-500 text-3xl flex items-center justify-center mx-auto shadow-inner">
+                <i class="fa-solid fa-lock"></i>
+            </div>
+            <div>
+                <h3 class="text-xl font-bold text-white">La caja se encuentra cerrada</h3>
+                <p class="text-slate-400 text-sm mt-2">Para comenzar a realizar ventas y registrar cobros, debes realizar la apertura de la caja ingresando el monto inicial en efectivo.</p>
+            </div>
+            <div>
+                <button @click="showOpenBox = true" 
+                    class="px-6 py-4 bg-brand-600 hover:bg-brand-500 text-white font-semibold rounded-2xl shadow-lg shadow-brand-500/20 hover:shadow-brand-500/30 transition transform hover:-translate-y-0.5 duration-150">
+                    <i class="fa-solid fa-key mr-2"></i> Abrir Caja Registradora
+                </button>
+            </div>
+        </div>
+    </template>
+
+    <template x-if="caja">
+        <!-- Caja Abierta Activa -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            <!-- Resumen de caja activa -->
+            <div class="bg-slate-900/40 backdrop-blur-md border border-white/5 p-6 rounded-3xl shadow-xl flex flex-col justify-between">
+                <div>
+                    <div class="flex justify-between items-center mb-6">
+                        <span class="inline-flex items-center text-xs font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-xl">
+                            <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse mr-2"></span> Caja Abierta
+                        </span>
+                        <span class="text-slate-500 text-xs font-mono" x-text="'Caja #' + caja.id"></span>
+                    </div>
+
+                    <div class="space-y-4">
+                        <div>
+                            <p class="text-slate-500 text-[10px] uppercase font-bold tracking-wider">Apertura por</p>
+                            <p class="text-slate-200 text-sm font-semibold mt-1"><%= user.nombre %></p>
+                            <p class="text-slate-400 text-xs mt-0.5" x-text="new Date(caja.apertura).toLocaleString()"></p>
+                        </div>
+
+                        <div class="border-t border-white/5 pt-4">
+                            <p class="text-slate-500 text-[10px] uppercase font-bold tracking-wider">Efectivo de Apertura</p>
+                            <p class="text-white text-xl font-bold mt-1" x-text="'$' + caja.monto_apertura.toFixed(2)"></p>
+                        </div>
+
+                        <div class="border-t border-white/5 pt-4">
+                            <p class="text-slate-500 text-[10px] uppercase font-bold tracking-wider">Efectivo Esperado en Caja</p>
+                            <p class="text-brand-400 text-2xl font-black mt-1" x-text="'$' + calcularMontoEsperado().toFixed(2)"></p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-8 space-y-3">
+                    <button @click="movementType = 'Ingreso'; showAddMovement = true" class="w-full py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border border-white/5 font-semibold rounded-2xl transition duration-150">
+                        <i class="fa-solid fa-arrow-down-long text-emerald-400 mr-2"></i> Registrar Ingreso / Fondo
+                    </button>
+                    <button @click="movementType = 'Egreso'; showAddMovement = true" class="w-full py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border border-white/5 font-semibold rounded-2xl transition duration-150">
+                        <i class="fa-solid fa-arrow-up-long text-rose-400 mr-2"></i> Registrar Egreso / Retiro
+                    </button>
+                    <button @click="cierreMonto = calcularMontoEsperado(); showCloseBox = true" class="w-full py-3.5 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-2xl shadow-lg shadow-rose-500/10 transition transform hover:-translate-y-0.5 duration-150">
+                        <i class="fa-solid fa-check-double mr-2"></i> Realizar Arqueo y Cerrar Caja
+                    </button>
+                </div>
+            </div>
+
+            <!-- Movimientos de caja activa -->
+            <div class="bg-slate-900/40 backdrop-blur-md border border-white/5 p-6 rounded-3xl shadow-xl lg:col-span-2 flex flex-col">
+                <h3 class="font-bold text-sm text-slate-300 uppercase tracking-wider mb-6">Detalle de Operaciones en Efectivo</h3>
+                
+                <div class="flex-1 overflow-y-auto max-h-96 space-y-3 pr-2">
+                    <template x-if="caja.movimientos.length === 0">
+                        <p class="text-xs text-slate-500 py-10 text-center">No se registran ingresos ni retiros manuales en esta caja.</p>
+                    </template>
+                    <template x-for="m in caja.movimientos" :key="m.id">
+                        <div class="flex items-center justify-between p-3.5 border border-white/5 rounded-2xl bg-slate-950/40">
+                            <div class="flex items-center gap-3">
+                                <div class="h-10 w-10 rounded-xl flex items-center justify-center text-sm"
+                                    :class="m.tipo === 'Ingreso' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'">
+                                    <i class="fa-solid" :class="m.tipo === 'Ingreso' ? 'fa-arrow-down-long' : 'fa-arrow-up-long'"></i>
+                                </div>
+                                <div>
+                                    <p class="text-xs font-semibold text-white" x-text="m.descripcion"></p>
+                                    <p class="text-[10px] text-slate-400" x-text="new Date(m.fecha).toLocaleTimeString()"></p>
+                                </div>
+                            </div>
+                            <div class="text-right">
+                                <p class="text-xs font-bold" 
+                                    :class="m.tipo === 'Ingreso' ? 'text-emerald-400' : 'text-rose-400'"
+                                    x-text="(m.tipo === 'Ingreso' ? '+' : '-') + ' $' + m.monto.toFixed(2)"></p>
+                                <span class="inline-flex text-[9px] font-semibold text-slate-400 bg-slate-800/40 px-2 py-0.5 rounded-md" x-text="m.tipo"></span>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+        </div>
+    </template>
+
+    <!-- Historical Boxes Section -->
+    <div class="bg-slate-900/40 backdrop-blur-md border border-white/5 rounded-3xl shadow-xl overflow-hidden">
+        <div class="p-6 border-b border-white/5">
+            <h3 class="font-bold text-sm text-slate-300 uppercase tracking-wider">Historial de Cierres de Caja</h3>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="border-b border-white/5 bg-slate-950/20 text-slate-400 text-xs font-bold uppercase tracking-wider">
+                        <th class="py-4 px-6">ID Caja</th>
+                        <th class="py-4 px-6">Apertura</th>
+                        <th class="py-4 px-6">Cierre</th>
+                        <th class="py-4 px-6 text-right">Efectivo Apertura</th>
+                        <th class="py-4 px-6 text-right">Efectivo Cierre</th>
+                        <th class="py-4 px-6 text-center">Estado</th>
+                    </tr>
+                </thead>
+                <tbody class="text-sm divide-y divide-white/5">
+                    <template x-if="historial.length === 0">
+                        <tr>
+                            <td colspan="6" class="py-10 text-center text-slate-500">Sin cierres previos registrados en esta sucursal.</td>
+                        </tr>
+                    </template>
+                    <template x-for="h in historial" :key="h.id">
+                        <tr class="hover:bg-white/[0.02] transition">
+                            <td class="py-4 px-6 font-mono text-xs text-slate-300" x-text="'#' + h.id"></td>
+                            <td class="py-4 px-6 text-slate-300" x-text="new Date(h.apertura).toLocaleString()"></td>
+                            <td class="py-4 px-6 text-slate-400" x-text="h.cierre ? new Date(h.cierre).toLocaleString() : '-'"></td>
+                            <td class="py-4 px-6 text-right font-semibold text-slate-300" x-text="'$' + h.monto_apertura.toFixed(2)"></td>
+                            <td class="py-4 px-6 text-right font-bold text-slate-100" x-text="h.monto_cierre ? '$' + h.monto_cierre.toFixed(2) : '-'"></td>
+                            <td class="py-4 px-6 text-center">
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold"
+                                    :class="h.estado === 'Abierta' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-slate-800/40 text-slate-400 border border-white/5'"
+                                    x-text="h.estado">
+                                </span>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- MODAL: APERTURA DE CAJA -->
+    <div x-show="showOpenBox" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" x-transition>
+        <div @click.away="showOpenBox = false" class="bg-slate-900 border border-white/10 w-full max-w-md rounded-3xl shadow-2xl p-8">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-xl font-bold text-white">Apertura de Caja</h3>
+                <button @click="showOpenBox = false" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            
+            <form @submit.prevent="abrirCaja()" class="space-y-6">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 uppercase mb-2">Efectivo Inicial en Caja ($) *</label>
+                    <input type="number" step="0.01" x-model.number="aperturaMonto" required placeholder="0.00"
+                        class="w-full px-4 py-3.5 bg-slate-950 border border-white/10 rounded-2xl text-lg font-bold text-white focus:outline-none focus:border-brand-500">
+                    <p class="text-xs text-slate-400 mt-2">Monto base en efectivo con el que se inicia para cambios/vueltos.</p>
+                </div>
+                
+                <div class="flex justify-end gap-3">
+                    <button type="button" @click="showOpenBox = false" class="px-5 py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-2xl font-semibold">Cancelar</button>
+                    <button type="submit" class="px-6 py-3 bg-brand-600 hover:bg-brand-500 text-white rounded-2xl font-semibold">Confirmar Apertura</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: REGISTRAR MOVIMIENTO -->
+    <div x-show="showAddMovement" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" x-transition>
+        <div @click.away="showAddMovement = false" class="bg-slate-900 border border-white/10 w-full max-w-md rounded-3xl shadow-2xl p-8">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-xl font-bold text-white" x-text="'Registrar ' + movementType"></h3>
+                <button @click="showAddMovement = false" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            
+            <form @submit.prevent="guardarMovimiento()" class="space-y-6">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 uppercase mb-2">Importe ($) *</label>
+                    <input type="number" step="0.01" x-model.number="movementAmount" required placeholder="0.00"
+                        class="w-full px-4 py-3.5 bg-slate-950 border border-white/10 rounded-2xl text-lg font-bold text-white focus:outline-none focus:border-brand-500">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 uppercase mb-2">Descripción / Motivo *</label>
+                    <input type="text" x-model="movementDescription" required placeholder="Ej: Retiro para pago a proveedor"
+                        class="w-full px-4 py-3 bg-slate-950 border border-white/10 rounded-2xl text-sm placeholder-slate-500 text-white focus:outline-none focus:border-brand-500">
+                </div>
+                
+                <div class="flex justify-end gap-3">
+                    <button type="button" @click="showAddMovement = false" class="px-5 py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-2xl font-semibold">Cancelar</button>
+                    <button type="submit" class="px-6 py-3 bg-brand-600 hover:bg-brand-500 text-white rounded-2xl font-semibold">Guardar Movimiento</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: CERRAR CAJA -->
+    <div x-show="showCloseBox" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" x-transition>
+        <div @click.away="showCloseBox = false" class="bg-slate-900 border border-white/10 w-full max-w-md rounded-3xl shadow-2xl p-8">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-xl font-bold text-white">Arqueo y Cierre de Caja</h3>
+                <button @click="showCloseBox = false" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            
+            <form @submit.prevent="cerrarCaja()" class="space-y-6">
+                <div class="bg-slate-950 p-4 rounded-2xl border border-white/5 space-y-2">
+                    <div class="flex justify-between text-xs text-slate-400">
+                        <span>Efectivo Estimado:</span>
+                        <span class="font-bold text-white" x-text="'$' + calcularMontoEsperado().toFixed(2)"></span>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 uppercase mb-2">Efectivo Real en Caja ($) *</label>
+                    <input type="number" step="0.01" x-model.number="cierreMonto" required placeholder="0.00"
+                        class="w-full px-4 py-3.5 bg-slate-950 border border-white/10 rounded-2xl text-lg font-bold text-white focus:outline-none focus:border-brand-500">
+                    <p class="text-[10px] text-slate-400 mt-2">Ingrese el conteo físico de dinero que posee actualmente en caja para cuadrar diferencias.</p>
+                </div>
+                
+                <div class="flex justify-end gap-3">
+                    <button type="button" @click="showCloseBox = false" class="px-5 py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-2xl font-semibold">Cancelar</button>
+                    <button type="submit" class="px-6 py-3 bg-rose-600 hover:bg-rose-500 text-white rounded-2xl font-semibold">Confirmar Cierre</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+</div>
+
+<%- include('footer') %>

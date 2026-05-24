@@ -1,0 +1,448 @@
+<%- include('header') %>
+
+<!-- POS Container -->
+<div class="h-[calc(100vh-10rem)] flex flex-col md:flex-row gap-6 overflow-hidden" x-data="{
+    productos: <%= JSON.stringify(productos) %>,
+    categorias: <%= JSON.stringify(categorias) %>,
+    clientes: <%= JSON.stringify(clientes) %>,
+    cajaActiva: <%= JSON.stringify(cajaActiva) %>,
+    
+    // Filtros
+    searchQuery: '',
+    selectedCategory: '',
+    
+    // Carrito
+    cart: [],
+    clienteSelected: null,
+    metodoPago: 'Efectivo',
+    montoPagado: 0,
+    descuento: 0,
+
+    // Modales
+    showAddClient: false,
+    showReceipt: false,
+    
+    // Form cliente nuevo
+    newClient: {
+        nombre: '',
+        documento: '',
+        telefono: '',
+        email: ''
+    },
+
+    // Detalle del ticket final
+    ultimoTicket: null,
+
+    init() {
+        // Seleccionar cliente Consumidor Final por defecto
+        const cf = this.clientes.find(c => c.nombre.includes('Consumidor Final'));
+        if (cf) this.clienteSelected = cf.id;
+        
+        // Atajos de teclado
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'F1') {
+                e.preventDefault();
+                this.checkout();
+            }
+            if (e.key === 'Escape') {
+                this.cart = [];
+            }
+        });
+    },
+
+    filteredProductos() {
+        return this.productos.filter(p => {
+            const matchesSearch = p.nombre.toLowerCase().includes(this.searchQuery.toLowerCase()) ||
+                                  (p.sku && p.sku.toLowerCase().includes(this.searchQuery.toLowerCase())) ||
+                                  (p.codigo_barras && p.codigo_barras.includes(this.searchQuery));
+            const matchesCategory = !this.selectedCategory || p.categoria_id == this.selectedCategory;
+            return matchesSearch && matchesCategory && p.stock > 0;
+        });
+    },
+
+    addToCart(p) {
+        const item = this.cart.find(i => i.id === p.id);
+        if (item) {
+            if (item.cantidad < p.stock) {
+                item.cantidad++;
+            } else {
+                alert('Stock máximo alcanzado.');
+            }
+        } else {
+            this.cart.push({
+                id: p.id,
+                nombre: p.nombre,
+                precio: p.precio_venta,
+                stock: p.stock,
+                cantidad: 1
+            });
+        }
+    },
+
+    updateQty(index, amt) {
+        const item = this.cart[index];
+        const newQty = item.cantidad + amt;
+        if (newQty <= 0) {
+            this.cart.splice(index, 1);
+        } else if (newQty <= item.stock) {
+            item.cantidad = newQty;
+        } else {
+            alert('Stock máximo alcanzado.');
+        }
+    },
+
+    getSubtotal() {
+        return this.cart.reduce((sum, item) => sum + (item.precio * item.cantidad), 0);
+    },
+
+    getTotal() {
+        const sub = this.getSubtotal();
+        return Math.max(0, sub - parseFloat(this.descuento || 0));
+    },
+
+    getVuelto() {
+        const tot = this.getTotal();
+        return Math.max(0, parseFloat(this.montoPagado || 0) - tot);
+    },
+
+    async checkout() {
+        if (!this.cajaActiva) {
+            alert('Debe abrir una caja antes de poder facturar.');
+            return;
+        }
+        if (this.cart.length === 0) {
+            alert('El carrito está vacío.');
+            return;
+        }
+        
+        const detalles = this.cart.map(i => ({
+            producto_id: i.id,
+            cantidad: i.cantidad
+        }));
+
+        const body = {
+            cliente_id: parseInt(this.clienteSelected) || null,
+            metodo_pago: this.metodoPago,
+            pagado_con: parseFloat(this.montoPagado) || this.getTotal(),
+            vuelto: this.getVuelto(),
+            detalles: detalles
+        };
+
+        try {
+            const response = await fetch('/api/v1/ventas/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + '<%= token %>'
+                },
+                body: JSON.stringify(body)
+            });
+
+            if (!response.ok) {
+                const err = await response.json();
+                alert(err.detail || 'Error al procesar venta.');
+                return;
+            }
+
+            const ventaRealizada = await response.json();
+            this.ultimoTicket = ventaRealizada;
+            this.showReceipt = true;
+
+            // Restar localmente del stock de productos
+            this.cart.forEach(c => {
+                const p = this.productos.find(prod => prod.id === c.id);
+                if (p) p.stock -= c.cantidad;
+            });
+
+            // Limpiar carrito
+            this.cart = [];
+            this.descuento = 0;
+            this.montoPagado = 0;
+
+        } catch (e) {
+            console.error(e);
+        }
+    },
+
+    async saveClient() {
+        try {
+            const response = await fetch('/api/v1/clientes/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + '<%= token %>'
+                },
+                body: JSON.stringify(this.newClient)
+            });
+            if (!response.ok) {
+                const err = await response.json();
+                alert(err.detail || 'Error al registrar cliente.');
+                return;
+            }
+            const cli = await response.json();
+            this.clientes.push(cli);
+            this.clienteSelected = cli.id;
+            this.showAddClient = false;
+            // Reset
+            this.newClient = { nombre: '', documento: '', telefono: '', email: '' };
+        } catch(e) {
+            console.error(e);
+        }
+    }
+}">
+
+    <!-- Left side: Products Grid -->
+    <div class="flex-1 flex flex-col min-w-0 bg-slate-900/20 border border-white/5 rounded-3xl p-6 overflow-hidden">
+        
+        <!-- Search and categories row -->
+        <div class="flex flex-col sm:flex-row gap-4 mb-6 shrink-0">
+            <div class="relative flex-1">
+                <span class="absolute inset-y-0 left-0 flex items-center pl-4 text-slate-500">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                </span>
+                <input type="text" x-model="searchQuery" placeholder="Escanear barra o buscar producto..."
+                    class="w-full pl-11 pr-4 py-3 bg-slate-950/60 border border-white/10 rounded-2xl text-sm placeholder-slate-500 text-white focus:outline-none focus:border-brand-500 transition">
+            </div>
+
+            <!-- Categories filter -->
+            <select x-model="selectedCategory" 
+                class="px-4 py-3 bg-slate-950/60 border border-white/10 rounded-2xl text-sm text-slate-300 focus:outline-none focus:border-brand-500 transition">
+                <option value="">Todos los rubros</option>
+                <template x-for="c in categorias" :key="c.id">
+                    <option :value="c.id" x-text="c.nombre"></option>
+                </template>
+            </select>
+        </div>
+
+        <!-- Scrollable Products Grid -->
+        <div class="flex-1 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-4 pr-2">
+            <template x-for="p in filteredProductos()" :key="p.id">
+                <div @click="addToCart(p)" 
+                    class="bg-slate-950/40 border border-white/5 rounded-2xl p-4 flex flex-col justify-between cursor-pointer hover:border-brand-500/40 hover:bg-slate-950/70 transition duration-150 relative overflow-hidden group select-none">
+                    
+                    <div class="flex justify-between items-start gap-2">
+                        <span class="text-xs font-bold text-white group-hover:text-brand-400 transition" x-text="p.nombre"></span>
+                    </div>
+
+                    <div class="mt-6 flex justify-between items-end">
+                        <div>
+                            <span class="block text-[10px] text-slate-500 font-mono" x-text="p.sku || 'N/A'"></span>
+                            <span class="block text-[10px] text-slate-400 font-semibold" x-text="p.stock + ' u. disponibles'"></span>
+                        </div>
+                        <span class="text-sm font-extrabold text-emerald-400" x-text="'$' + p.precio_venta.toFixed(2)"></span>
+                    </div>
+                </div>
+            </template>
+        </div>
+    </div>
+
+    <!-- Right side: Cart / Summary panel -->
+    <div class="w-full md:w-[420px] bg-slate-900/40 backdrop-blur-md border border-white/5 rounded-3xl p-6 flex flex-col shrink-0 overflow-hidden">
+        
+        <!-- Client selection -->
+        <div class="flex gap-2 items-center mb-6 shrink-0">
+            <div class="relative flex-1">
+                <select x-model="clienteSelected" 
+                    class="w-full px-4 py-3 bg-slate-950/60 border border-white/10 rounded-2xl text-xs text-slate-300 focus:outline-none focus:border-brand-500 transition">
+                    <template x-for="c in clientes" :key="c.id">
+                        <option :value="c.id" x-text="c.nombre + ' (' + (c.documento || 'Sin doc') + ')'"></option>
+                    </template>
+                </select>
+            </div>
+            <button @click="showAddClient = true" class="h-10 w-10 rounded-xl bg-slate-800 hover:bg-slate-700 text-brand-400 border border-white/5 flex items-center justify-center transition" title="Cliente Rápido">
+                <i class="fa-solid fa-user-plus"></i>
+            </button>
+        </div>
+
+        <!-- Scrollable Cart Items List -->
+        <div class="flex-1 overflow-y-auto space-y-3 mb-6 pr-1">
+            <template x-if="cart.length === 0">
+                <div class="h-full flex flex-col items-center justify-center text-slate-500">
+                    <i class="fa-solid fa-cart-shopping text-3xl mb-3"></i>
+                    <p class="text-xs">El carro de compras está vacío.</p>
+                </div>
+            </template>
+            <template x-for="(item, index) in cart" :key="item.id">
+                <div class="flex items-center justify-between p-3 bg-slate-950/40 border border-white/5 rounded-2xl">
+                    <div class="min-w-0 flex-1 pr-3">
+                        <p class="text-xs font-bold text-white truncate" x-text="item.nombre"></p>
+                        <p class="text-[10px] text-slate-400 mt-0.5" x-text="'$ ' + item.precio.toFixed(2) + ' c/u'"></p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button @click="updateQty(index, -1)" class="h-7 w-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition font-bold">-</button>
+                        <span class="text-xs font-bold text-white w-6 text-center" x-text="item.cantidad"></span>
+                        <button @click="updateQty(index, 1)" class="h-7 w-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition font-bold">+</button>
+                    </div>
+                </div>
+            </template>
+        </div>
+
+        <!-- Totals & Payment block -->
+        <div class="border-t border-white/5 pt-6 space-y-4 shrink-0">
+            
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Descuento ($)</label>
+                    <input type="number" x-model.number="descuento" placeholder="0.00"
+                        class="w-full px-3 py-2 bg-slate-950/60 border border-white/10 rounded-xl text-xs font-bold text-white focus:outline-none focus:border-brand-500">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Metodo Pago</label>
+                    <select x-model="metodoPago" 
+                        class="w-full px-3 py-2 bg-slate-950/60 border border-white/10 rounded-xl text-xs font-bold text-slate-300 focus:outline-none focus:border-brand-500">
+                        <option value="Efectivo">Efectivo</option>
+                        <option value="Tarjeta">Tarjeta de Crédito/Débito</option>
+                        <option value="Transferencia">Transferencia Bancaria</option>
+                        <option value="QR">Billetera Virtual / QR</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Efectivo recibido & vuelto -->
+            <template x-if="metodoPago === 'Efectivo'">
+                <div class="grid grid-cols-2 gap-3 bg-slate-950/40 p-3 rounded-2xl border border-white/5">
+                    <div>
+                        <span class="block text-[10px] font-semibold text-slate-400">Paga con ($):</span>
+                        <input type="number" x-model.number="montoPagado" placeholder="0.00"
+                            class="w-full bg-transparent text-sm font-bold text-white focus:outline-none border-b border-white/10 mt-1">
+                    </div>
+                    <div class="text-right">
+                        <span class="block text-[10px] font-semibold text-slate-400">Vuelto ($):</span>
+                        <span class="block text-sm font-bold text-emerald-400 mt-1.5" x-text="'$' + getVuelto().toFixed(2)"></span>
+                    </div>
+                </div>
+            </template>
+
+            <!-- Final total display -->
+            <div class="flex justify-between items-center py-2">
+                <span class="text-xs font-semibold text-slate-400">Total a Pagar:</span>
+                <span class="text-2xl font-black text-white" x-text="'$' + getTotal().toFixed(2)"></span>
+            </div>
+
+            <!-- Checkout button -->
+            <button @click="checkout()" 
+                class="w-full py-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl font-bold shadow-lg shadow-emerald-500/10 hover:shadow-emerald-500/20 transition transform hover:-translate-y-0.5 duration-150 flex items-center justify-center gap-2">
+                <i class="fa-solid fa-circle-check"></i> Registrar Venta (F1)
+            </button>
+
+        </div>
+
+    </div>
+
+    <!-- MODAL: REGISTRAR CLIENTE -->
+    <div x-show="showAddClient" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" x-transition>
+        <div @click.away="showAddClient = false" class="bg-slate-900 border border-white/10 w-full max-w-md rounded-3xl shadow-2xl p-8">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-xl font-bold text-white">Nuevo Cliente Rápido</h3>
+                <button @click="showAddClient = false" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            
+            <form @submit.prevent="saveClient()" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 uppercase mb-2">Nombre completo *</label>
+                    <input type="text" x-model="newClient.nombre" required class="w-full px-4 py-2.5 bg-slate-950 border border-white/10 rounded-xl text-sm focus:outline-none focus:border-brand-500">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 uppercase mb-2">Documento / CUIT</label>
+                    <input type="text" x-model="newClient.documento" class="w-full px-4 py-2.5 bg-slate-950 border border-white/10 rounded-xl text-sm focus:outline-none focus:border-brand-500">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 uppercase mb-2">Teléfono</label>
+                    <input type="text" x-model="newClient.telefono" class="w-full px-4 py-2.5 bg-slate-950 border border-white/10 rounded-xl text-sm focus:outline-none focus:border-brand-500">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 uppercase mb-2">Correo Electrónico</label>
+                    <input type="email" x-model="newClient.email" class="w-full px-4 py-2.5 bg-slate-950 border border-white/10 rounded-xl text-sm focus:outline-none focus:border-brand-500">
+                </div>
+                
+                <div class="flex justify-end gap-3 mt-6">
+                    <button type="button" @click="showAddClient = false" class="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl font-semibold">Cancelar</button>
+                    <button type="submit" class="px-6 py-2.5 bg-brand-600 hover:bg-brand-500 text-white rounded-xl font-semibold">Guardar Cliente</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: RECIBO / TICKET GENERADO -->
+    <div x-show="showReceipt" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" x-transition>
+        <div @click.away="showReceipt = false" class="bg-slate-900 border border-white/10 w-full max-w-sm rounded-3xl shadow-2xl p-6 text-slate-200">
+            
+            <div class="text-center pb-4 border-b border-white/10">
+                <i class="fa-solid fa-circle-check text-emerald-500 text-4xl mb-2"></i>
+                <h3 class="text-lg font-bold text-white">¡Venta Registrada Exitosamente!</h3>
+                <p class="text-xs text-slate-400 mt-1" x-text="ultimoTicket ? 'Ticket #' + ultimoTicket.id : ''"></p>
+            </div>
+
+            <!-- Receipt Items -->
+            <div class="py-4 space-y-2 text-xs border-b border-white/10 max-h-40 overflow-y-auto">
+                <template x-if="ultimoTicket">
+                    <template x-for="item in ultimoTicket.detalles" :key="item.id">
+                        <div class="flex justify-between">
+                            <span x-text="item.cantidad + 'x ' + item.producto_nombre"></span>
+                            <span x-text="'$' + item.subtotal.toFixed(2)"></span>
+                        </div>
+                    </template>
+                </template>
+            </div>
+
+            <!-- Receipt Totals -->
+            <div class="py-4 space-y-1.5 text-xs">
+                <div class="flex justify-between font-bold text-sm text-white">
+                    <span>Total Pagado:</span>
+                    <span x-text="ultimoTicket ? '$' + ultimoTicket.total.toFixed(2) : ''"></span>
+                </div>
+                <div class="flex justify-between text-slate-400">
+                    <span>Método de Pago:</span>
+                    <span x-text="ultimoTicket ? ultimoTicket.metodo_pago : ''"></span>
+                </div>
+                <template x-if="ultimoTicket && ultimoTicket.metodo_pago === 'Efectivo'">
+                    <div class="flex justify-between text-slate-400">
+                        <span>Entregado:</span>
+                        <span x-text="'$' + (ultimoTicket.pagado_con || 0).toFixed(2)"></span>
+                    </div>
+                </template>
+                <template x-if="ultimoTicket && ultimoTicket.metodo_pago === 'Efectivo'">
+                    <div class="flex justify-between text-emerald-400 font-bold">
+                        <span>Vuelto:</span>
+                        <span x-text="'$' + (ultimoTicket.vuelto || 0).toFixed(2)"></span>
+                    </div>
+                </template>
+            </div>
+
+            <!-- Action buttons -->
+            <div class="pt-4 flex gap-2">
+                <button @click="window.print()" class="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl font-bold transition text-xs">
+                    <i class="fa-solid fa-print mr-1"></i> Imprimir
+                </button>
+                <button @click="showReceipt = false" class="flex-1 py-3 bg-brand-600 hover:bg-brand-500 text-white rounded-xl font-bold transition text-xs">
+                    Entendido
+                </button>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- WARNING: CAJA CERRADA OVERLAY -->
+    <div x-show="!cajaActiva" class="fixed inset-0 bg-slate-950/90 backdrop-blur-md flex items-center justify-center z-[100] p-4">
+        <div class="bg-slate-900 border border-white/10 w-full max-w-md rounded-3xl p-8 text-center space-y-6">
+            <div class="h-20 w-20 rounded-full bg-rose-500/10 border border-rose-500/20 text-rose-500 text-3xl flex items-center justify-center mx-auto shadow-inner">
+                <i class="fa-solid fa-cash-register animate-bounce"></i>
+            </div>
+            <div>
+                <h3 class="text-xl font-bold text-white">Se requiere apertura de Caja</h3>
+                <p class="text-slate-400 text-sm mt-2">La caja registradora de esta sucursal está cerrada. Debes abrir la caja para poder acceder a las funciones de ventas y cobros del POS.</p>
+            </div>
+            <div>
+                <a href="/caja" class="inline-flex px-6 py-3.5 bg-brand-600 hover:bg-brand-500 text-white font-semibold rounded-2xl shadow-lg shadow-brand-500/20 transition transform hover:-translate-y-0.5">
+                    Ir a Apertura de Caja <i class="fa-solid fa-arrow-right ml-2"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<%- include('footer') %>
